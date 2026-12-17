@@ -58,7 +58,7 @@ npm start
 │       └── store.js                # 存储模块（不依赖 Electron，便于单测）
 ├── build/
 │   ├── icon.icns                   # macOS 应用图标（打包使用）
-│   └── icon.png                    # 1024×1024 源图，开发时用于 Dock 图标
+│   └── icon.png                    # 1024×1024 源图（主体 824×824 居中，符合 macOS 标准图标留白），开发时用于 Dock 图标
 ├── tests/
 │   ├── store.test.js               # 存储模块单元测试
 │   └── smoke.electron.js           # 完整交互冒烟测试
