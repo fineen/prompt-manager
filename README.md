@@ -1,0 +1,149 @@
+# PromptManager
+
+PromptManager 是一个基于 Electron 的 macOS 桌面应用，用于在本地管理个人提示词。支持新建、编辑、删除、标签管理、关键词搜索、标签筛选、排序，以及一键复制提示词并自动累计使用次数。
+
+数据完全保存在本机，不依赖网络或云服务，界面使用原生 HTML/CSS/JS，无构建步骤。
+
+## 功能
+
+- **提示词管理**：创建、编辑、删除提示词，标题与正文必填；删除前弹出确认。
+- **标签**：为提示词添加多个标签（Enter 或逗号分隔），自动去空白、去重；支持多选标签按 AND 关联合并筛选。
+- **搜索**：按标题、正文或标签实时过滤，不区分大小写。
+- **排序**：支持按最近更新（默认）或使用次数从高到低排序。
+- **复制计数**：在详情区点击「复制提示词」，写入系统剪贴板成功后将使用次数 +1 并持久化，界面实时更新。
+- **数据安全**：原子写入（临时文件 + rename）；检测到损坏的数据文件时先备份为 `prompts.json.corrupt-<时间戳>`，再以空库启动。
+- **国内镜像**：项目内置 `.npmrc`，安装依赖与 Electron/electron-builder 二进制时使用 npmmirror。
+
+## 技术栈
+
+- Electron 45（主进程 + 渲染进程）
+- 原生 HTML / CSS / JavaScript（零构建、无前端框架）
+- Node.js 内置测试运行器 `node --test`
+- electron-builder 26（macOS `dmg` / `zip` 打包）
+
+## 快速开始
+
+环境要求：macOS，已安装 Node.js 与 npm。
+
+```bash
+npm install
+npm start
+```
+
+`npm install` 会自动读取根目录的 `.npmrc` 使用国内镜像。首次安装 Electron 二进制文件耗时较长，属于正常现象。
+
+## 常用脚本
+
+| 命令 | 说明 |
+| --- | --- |
+| `npm start` | 启动 Electron 应用 |
+| `npm test` | 运行 `src/main/store.js` 单元测试 |
+| `npm run smoke` | 运行 Electron 端到端冒烟测试，使用临时数据目录，不触碰真实数据 |
+| `npm run dist:arm64` | 构建 Apple Silicon（arm64）安装包 |
+| `npm run dist:x64` | 构建 Intel（x64）安装包 |
+| `npm run dist` | 依次构建 arm64 与 x64 安装包 |
+
+## 项目结构
+
+```text
+.
+├── main.js                         # Electron 主进程：窗口、IPC、剪贴板
+├── preload.js                      # 通过 contextBridge 暴露 window.promptAPI
+├── src/
+│   ├── index.html                  # 页面结构
+│   ├── styles.css                  # 界面样式
+│   ├── app.js                      # 渲染层状态与交互
+│   └── main/
+│       └── store.js                # 存储模块（不依赖 Electron，便于单测）
+├── tests/
+│   ├── store.test.js               # 存储模块单元测试
+│   └── smoke.electron.js           # 完整交互冒烟测试
+├── docs/
+│   └── plans/                      # 设计文档与实施计划
+├── AGENTS.md                       # AI 编码代理规范与 Superpowers 开发流程
+├── package.json
+└── .npmrc
+```
+
+`release/` 为打包输出目录，已被 `.gitignore` 忽略。
+
+## 数据存储
+
+数据保存在：
+
+```text
+~/Library/Application Support/prompt-manager/prompts.json
+```
+
+文件结构：
+
+```json
+{
+  "version": 1,
+  "prompts": [
+    {
+      "id": "uuid",
+      "title": "周报生成",
+      "content": "请根据以下要点…",
+      "tags": ["写作", "工作"],
+      "useCount": 0,
+      "createdAt": "2026-12-17T06:00:00.000Z",
+      "updatedAt": "2026-12-17T06:00:00.000Z"
+    }
+  ]
+}
+```
+
+- 写入采用「先写临时文件，再 rename 到目标路径」的原子方式，保存失败时回滚内存状态。
+- 文件不存在时视为空库。
+- JSON 解析失败或结构异常时，原文件会被重命名为 `prompts.json.corrupt-<时间戳>` 作为备份，应用以空库启动。
+- `useCount` 仅在剪贴板写入成功后递增；复制失败不计数。
+
+## 架构与 IPC
+
+- `main.js` 负责创建 1120×720 的单窗口，处理文件读写与剪贴板操作，并注册 IPC。
+- `preload.js` 只暴露 `window.promptAPI` 的 `list / create / update / remove / copy` 五个方法。
+- 窗口开启 `contextIsolation` 与 `sandbox`，关闭 `nodeIntegration`；渲染层不能直接访问 Node.js。
+- 每个 IPC 处理器统一返回 `{ ok: true, data }` 或 `{ ok: false, error }`，由 `preload.js` 解包并在失败时抛出 `Error`。
+- 渲染层所有调用均有 `try/catch`，失败时通过 toast 提示，不脏写界面状态。
+
+| 通道 | 入参 | 数据 |
+| --- | --- | --- |
+| `prompts:list` | 无 | `Prompt[]` |
+| `prompts:create` | `{ title, content, tags }` | 新建的 `Prompt` |
+| `prompts:update` | `{ id, title, content, tags }` | 更新后的 `Prompt` |
+| `prompts:remove` | `id` | `{ ok: true }` |
+| `prompts:copy` | `id` | 递增使用次数后的 `Prompt` |
+
+更完整的界面与交互规格见 `docs/plans/2026-12-17-prompt-manager-design.md`。
+
+## 开发流程
+
+本项目统一使用 **Superpowers** 开发流程。开始任何修改前，请先阅读 `AGENTS.md`，并在任务开始时调用 `using-superpowers` 技能检查适用技能。
+
+标准流程概览：
+
+1. `brainstorming`：澄清需求、约束与验收标准，确认设计。
+2. `writing-plans`：将设计拆分为可验证的小任务并写入计划文档。
+3. `using-git-worktrees`：在干净的基线之上隔离开发。
+4. `executing-plans` / `subagent-driven-development`：按计划或逐任务执行。
+5. `test-driven-development`：先写失败测试，再实现功能；Bug 修复先走 `systematic-debugging`。
+6. `requesting-code-review` / `receiving-code-review`：完成后请求审查并严谨处理反馈。
+7. `verification-before-completion`：实际运行 `npm test`、`npm run smoke` 等验证并确认输出。
+8. `finishing-a-development-branch`：测试通过后决定合并、PR 或清理分支。
+
+## 打包说明
+
+- 通过 `electron-builder` 输出到 `release/`，产物命名形如 `PromptManager-1.0.0-arm64.dmg`、`PromptManager-1.0.0-x64.zip`。
+- 应用未签名（`identity: null`），并使用 Electron 默认图标。
+- 未签名应用在其他 Mac 上首次打开时，需要右键选择「打开」，或执行：
+
+```bash
+xattr -cr /Applications/PromptManager.app
+```
+
+- arm64 包可在 Apple Silicon 本机验证；x64 包可在 Apple Silicon 上交叉构建，发布前建议在 Intel Mac 上实际运行验证。
+
+## License
+
+MIT
