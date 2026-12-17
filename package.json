@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "提示词管理器桌面应用",
   "main": "main.js",
-  "author": "PromptManager",
+  "author": "提示词管理器",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "com.promptmanager.app",
-    "productName": "PromptManager",
+    "productName": "提示词管理器",
     "artifactName": "${productName}-${version}-${arch}.${ext}",
     "directories": {
       "output": "release"
@@ -28,9 +28,11 @@
       "main.js",
       "preload.js",
       "src/**/*",
+      "build/icon.png",
       "package.json"
     ],
     "mac": {
+      "icon": "build/icon.icns",
       "category": "public.app-category.productivity",
       "identity": null,
       "target": [

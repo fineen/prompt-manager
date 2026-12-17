@@ -79,12 +79,6 @@ body {
   flex-shrink: 0;
 }
 
-.app-title {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-}
-
 .search-wrap {
   position: relative;
   flex: 1;

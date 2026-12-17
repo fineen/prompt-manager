@@ -80,6 +80,10 @@ async function main() {
     10000,
     '渲染层初始化'
   );
+  assert.equal(await run(`document.title`), '提示词管理器');
+  assert.equal(await run(`document.querySelector('.toolbar-left .app-title')`), null);
+  assert.equal(await run(`document.querySelector('.toolbar-left').textContent.trim()`), '＋ 新建提示词');
+  assert.equal(await run(`document.body.textContent.includes('PromptManager')`), false);
   assert.equal(await run(`document.getElementById('list-empty').textContent`), '还没有提示词，点击“新建提示词”开始');
   assert.match(await run(`document.querySelector('.detail-empty').textContent`), /从左侧选择一条提示词/);
 

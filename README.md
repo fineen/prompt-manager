@@ -1,6 +1,6 @@
-# PromptManager
+# 提示词管理器
 
-PromptManager 是一个基于 Electron 的 macOS 桌面应用，用于在本地管理个人提示词。支持新建、编辑、删除、标签管理、关键词搜索、标签筛选、排序，以及一键复制提示词并自动累计使用次数。
+提示词管理器是一个基于 Electron 的 macOS 桌面应用，用于在本地管理个人提示词。支持新建、编辑、删除、标签管理、关键词搜索、标签筛选、排序，以及一键复制提示词并自动累计使用次数。
 
 数据完全保存在本机，不依赖网络或云服务，界面使用原生 HTML/CSS/JS，无构建步骤。
 
@@ -12,6 +12,7 @@ PromptManager 是一个基于 Electron 的 macOS 桌面应用，用于在本地�
 - **排序**：支持按最近更新（默认）或使用次数从高到低排序。
 - **复制计数**：在详情区点击「复制提示词」，写入系统剪贴板成功后将使用次数 +1 并持久化，界面实时更新。
 - **数据安全**：原子写入（临时文件 + rename）；检测到损坏的数据文件时先备份为 `prompts.json.corrupt-<时间戳>`，再以空库启动。
+- **界面与品牌**：软件名称为「提示词管理器」；工具栏直接提供「新建提示词」按钮，不重复显示应用名称；使用专属应用图标（`>` 提示符与文档卡片）。
 - **国内镜像**：项目内置 `.npmrc`，安装依赖与 Electron/electron-builder 二进制时使用 npmmirror。
 
 ## 技术栈
@@ -55,6 +56,9 @@ npm start
 │   ├── app.js                      # 渲染层状态与交互
 │   └── main/
 │       └── store.js                # 存储模块（不依赖 Electron，便于单测）
+├── build/
+│   ├── icon.icns                   # macOS 应用图标（打包使用）
+│   └── icon.png                    # 1024×1024 源图，开发时用于 Dock 图标
 ├── tests/
 │   ├── store.test.js               # 存储模块单元测试
 │   └── smoke.electron.js           # 完整交互冒烟测试
@@ -134,12 +138,12 @@ npm start
 
 ## 打包说明
 
-- 通过 `electron-builder` 输出到 `release/`，产物命名形如 `PromptManager-1.0.0-arm64.dmg`、`PromptManager-1.0.0-x64.zip`。
-- 应用未签名（`identity: null`），并使用 Electron 默认图标。
+- 通过 `electron-builder` 输出到 `release/`，产物命名形如 `提示词管理器-1.0.0-arm64.dmg`、`提示词管理器-1.0.0-x64.zip`。
+- 应用未签名（`identity: null`），使用自定义图标 `build/icon.icns`。
 - 未签名应用在其他 Mac 上首次打开时，需要右键选择「打开」，或执行：
 
 ```bash
-xattr -cr /Applications/PromptManager.app
+xattr -cr /Applications/提示词管理器.app
 ```
 
 - arm64 包可在 Apple Silicon 本机验证；x64 包可在 Apple Silicon 上交叉构建，发布前建议在 Intel Mac 上实际运行验证。

@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, clipboard } = require('electron');
 const { createStore } = require('./src/main/store');
@@ -37,7 +38,7 @@ function createWindow() {
     height: 720,
     minWidth: 860,
     minHeight: 560,
-    title: 'PromptManager',
+    title: '提示词管理器',
     backgroundColor: '#f5f5f7',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -57,6 +58,10 @@ function createWindow() {
 
 app.whenReady().then(() => {
   registerIpc();
+  const iconPath = path.join(__dirname, 'build', 'icon.png');
+  if (process.platform === 'darwin' && app.dock && fs.existsSync(iconPath)) {
+    app.dock.setIcon(iconPath);
+  }
   createWindow();
 
   app.on('activate', () => {
