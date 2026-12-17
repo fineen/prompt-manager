@@ -8,9 +8,16 @@ const state = {
   selectedTags: new Set(),
   sort: 'updated',
   selectedId: null,
+  isEditing: false,
+  isSaving: false,
+  editSession: 0,
   editingId: null,
+  draftTitle: '',
+  draftContent: '',
   draftTags: [],
-  pendingDeleteId: null,
+  originalDraft: { title: '', content: '', tags: [] },
+  tagInput: '',
+  confirmAction: null,
   toastTimer: null
 };
 
@@ -22,20 +29,11 @@ const el = {
   list: document.getElementById('prompt-list'),
   listEmpty: document.getElementById('list-empty'),
   detail: document.getElementById('detail'),
-  formModal: document.getElementById('form-modal'),
-  formTitle: document.getElementById('form-title'),
-  form: document.getElementById('prompt-form'),
-  fieldTitle: document.getElementById('field-title'),
-  fieldContent: document.getElementById('field-content'),
-  fieldTag: document.getElementById('field-tag'),
-  tagChips: document.getElementById('tag-chips'),
-  formError: document.getElementById('form-error'),
-  btnSave: document.getElementById('btn-save'),
-  btnCancel: document.getElementById('btn-cancel'),
   confirmModal: document.getElementById('confirm-modal'),
+  confirmTitle: document.getElementById('confirm-title'),
   confirmText: document.getElementById('confirm-text'),
-  btnConfirmCancel: document.getElementById('btn-confirm-cancel'),
   btnConfirmOk: document.getElementById('btn-confirm-ok'),
+  btnConfirmCancel: document.getElementById('btn-confirm-cancel'),
   toast: document.getElementById('toast')
 };
 
@@ -147,15 +145,8 @@ function renderList(visible) {
   el.list.innerHTML = visible
     .map((prompt) => {
       const active = prompt.id === state.selectedId ? ' active' : '';
-      const tags = prompt.tags.map((tag) => `<span class="tag-badge">${escapeHtml(tag)}</span>`).join('');
-      const usageClass = prompt.useCount > 0 ? 'usage' : 'usage zero';
       return `<li class="prompt-item${active}" data-id="${escapeHtml(prompt.id)}">
         <div class="prompt-item-title">${escapeHtml(prompt.title)}</div>
-        <div class="prompt-item-tags">${tags}</div>
-        <div class="prompt-item-meta">
-          <span class="${usageClass}">使用 ${prompt.useCount} 次</span>
-          <span class="time">${escapeHtml(formatTime(prompt.updatedAt))}</span>
-        </div>
       </li>`;
     })
     .join('');
@@ -169,7 +160,49 @@ function renderList(visible) {
   }
 }
 
+function buildEditableTagChips(tags) {
+  return tags
+    .map(
+      (tag, index) =>
+        `<span class="tag-badge editable">${escapeHtml(tag)}<button type="button" class="chip-remove" data-remove-tag="${index}" aria-label="移除标签 ${escapeHtml(tag)}">×</button></span>`
+    )
+    .join('');
+}
+
+function renderEditDetail() {
+  const chips = buildEditableTagChips(state.draftTags);
+  el.detail.innerHTML = `<div class="detail-header">
+      <div class="detail-title-row">
+        <input id="detail-title-input" class="detail-title-input" type="text" maxlength="200" autocomplete="off" placeholder="标题（必填）" value="${escapeHtml(state.draftTitle)}" />
+      </div>
+      <div class="detail-meta">
+        <div class="tag-editor">
+          <div id="tag-chips" class="tag-chips">${chips}</div>
+          <div class="tag-input-wrap">
+            <input id="field-tag" class="tag-input" type="text" placeholder="输入标签后按 Enter 或逗号添加" autocomplete="off" value="${escapeHtml(state.tagInput)}" />
+            <div id="tag-suggestions" class="tag-suggestions hidden" role="listbox" aria-label="已有标签提示"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="detail-body editing">
+      <textarea id="detail-content-input" class="detail-content-input" placeholder="输入提示词正文…">${escapeHtml(state.draftContent)}</textarea>
+    </div>
+    <div class="detail-footer editing">
+      <p id="detail-error" class="form-error hidden"></p>
+      <div class="detail-actions">
+        <button type="button" class="btn" data-action="edit-cancel">取消</button>
+        <button type="button" class="btn btn-primary" id="btn-edit-save" data-action="edit-save">保存</button>
+      </div>
+    </div>`;
+}
+
 function renderDetail() {
+  if (state.isEditing) {
+    renderEditDetail();
+    return;
+  }
+
   const prompt = state.prompts.find((p) => p.id === state.selectedId);
   if (!prompt) {
     el.detail.innerHTML = `<div class="detail-empty">
@@ -205,12 +238,12 @@ function renderDetail() {
 function render() {
   pruneSelectedTags();
   const visible = getVisiblePrompts();
-  if (!visible.some((prompt) => prompt.id === state.selectedId)) {
+  if (!state.isEditing && !visible.some((prompt) => prompt.id === state.selectedId)) {
     state.selectedId = visible.length > 0 ? visible[0].id : null;
   }
   renderTagFilter();
   renderList(visible);
-  renderDetail();
+  if (!state.isEditing) renderDetail();
 }
 
 async function handleCopy(id) {
@@ -224,31 +257,52 @@ async function handleCopy(id) {
   }
 }
 
-/* 新建 / 编辑弹窗 */
+/* 原地编辑 */
 function renderDraftTags() {
-  el.tagChips.innerHTML = state.draftTags
+  const chips = document.getElementById('tag-chips');
+  if (!chips) return;
+  chips.innerHTML = buildEditableTagChips(state.draftTags);
+}
+
+function getTagSuggestionTags() {
+  const query = state.tagInput.trim().toLowerCase();
+  if (!query) return [];
+  const counts = getTagCounts();
+  const selected = new Set(state.draftTags.map((tag) => tag.toLowerCase()));
+  return [...counts.keys()]
+    .filter((tag) => !selected.has(tag.toLowerCase()) && tag.toLowerCase().startsWith(query))
+    .sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b, 'zh-Hans-CN'));
+}
+
+function renderTagSuggestions() {
+  const box = document.getElementById('tag-suggestions');
+  if (!box) return;
+  const suggestions = getTagSuggestionTags();
+  if (suggestions.length === 0) {
+    box.innerHTML = '';
+    box.classList.add('hidden');
+    return;
+  }
+  box.innerHTML = suggestions
     .map(
-      (tag, index) =>
-        `<span class="tag-badge editable">${escapeHtml(tag)}<button type="button" class="chip-remove" data-remove-tag="${index}" aria-label="移除标签 ${escapeHtml(tag)}">×</button></span>`
+      (tag) =>
+        `<button type="button" class="tag-suggestion" data-suggestion-tag="${escapeHtml(tag)}" role="option">${escapeHtml(tag)}</button>`
     )
     .join('');
+  box.classList.remove('hidden');
 }
 
-function updateFormValidity() {
-  const missing = [];
-  if (!el.fieldTitle.value.trim()) missing.push('标题');
-  if (!el.fieldContent.value.trim()) missing.push('提示词');
-  el.btnSave.disabled = missing.length > 0;
-  if (missing.length > 0) {
-    el.formError.textContent = `请填写${missing.join('、')}（必填）`;
-    el.formError.classList.remove('hidden');
-  } else {
-    el.formError.classList.add('hidden');
-  }
+function hideTagSuggestions() {
+  const box = document.getElementById('tag-suggestions');
+  if (!box) return;
+  box.innerHTML = '';
+  box.classList.add('hidden');
 }
 
-function addTagsFromInput() {
-  const pieces = el.fieldTag.value
+function commitTagInput() {
+  const input = document.getElementById('field-tag');
+  if (!input) return;
+  const pieces = input.value
     .split(/[,，]/)
     .map((piece) => piece.trim())
     .filter(Boolean);
@@ -259,52 +313,246 @@ function addTagsFromInput() {
       changed = true;
     }
   }
-  el.fieldTag.value = '';
+  input.value = '';
+  state.tagInput = '';
   if (changed) renderDraftTags();
+  renderTagSuggestions();
 }
 
-function openForm(prompt) {
-  state.editingId = prompt ? prompt.id : null;
-  state.draftTags = prompt ? [...prompt.tags] : [];
-  el.formTitle.textContent = prompt ? '编辑提示词' : '新建提示词';
-  el.fieldTitle.value = prompt ? prompt.title : '';
-  el.fieldContent.value = prompt ? prompt.content : '';
-  el.fieldTag.value = '';
+function addTagFromSuggestion(tag) {
+  if (!state.draftTags.includes(tag)) state.draftTags.push(tag);
+  const input = document.getElementById('field-tag');
+  state.tagInput = '';
+  if (input) {
+    input.value = '';
+    input.focus();
+  }
   renderDraftTags();
-  updateFormValidity();
-  el.formModal.classList.remove('hidden');
-  el.fieldTitle.focus();
+  renderTagSuggestions();
 }
 
-function closeForm() {
+function updateEditValidity() {
+  if (!state.isEditing) return;
+  const btn = document.getElementById('btn-edit-save');
+  const error = document.getElementById('detail-error');
+  const missing = [];
+  if (!state.draftTitle.trim()) missing.push('标题');
+  if (!state.draftContent.trim()) missing.push('提示词');
+  if (btn) btn.disabled = missing.length > 0;
+  if (!error) return;
+  if (missing.length > 0) {
+    error.textContent = `请填写${missing.join('、')}（必填）`;
+    error.classList.remove('hidden');
+  } else {
+    error.textContent = '';
+    error.classList.add('hidden');
+  }
+}
+
+function showEditError(message) {
+  const error = document.getElementById('detail-error');
+  if (!error) return;
+  error.textContent = message;
+  error.classList.remove('hidden');
+}
+
+function isDraftDirty() {
+  const base = state.originalDraft;
+  if (state.draftTitle !== base.title || state.draftContent !== base.content) return true;
+  if (state.draftTags.length !== base.tags.length) return true;
+  for (let i = 0; i < state.draftTags.length; i += 1) {
+    if (state.draftTags[i] !== base.tags[i]) return true;
+  }
+  const input = document.getElementById('field-tag');
+  const pending = input ? input.value : state.tagInput;
+  return pending.trim() !== '';
+}
+
+function startEdit(prompt) {
+  state.isEditing = true;
+  state.isSaving = false;
+  state.editSession += 1;
+  state.editingId = prompt ? prompt.id : null;
+  if (prompt) state.selectedId = prompt.id;
+  state.draftTitle = prompt ? prompt.title : '';
+  state.draftContent = prompt ? prompt.content : '';
+  state.draftTags = prompt ? [...prompt.tags] : [];
+  state.originalDraft = {
+    title: state.draftTitle,
+    content: state.draftContent,
+    tags: [...state.draftTags]
+  };
+  state.tagInput = '';
+  render();
+  renderDetail();
+  updateEditValidity();
+  const titleInput = document.getElementById('detail-title-input');
+  if (titleInput) titleInput.focus();
+}
+
+function exitEdit() {
+  state.isEditing = false;
+  state.isSaving = false;
   state.editingId = null;
+  state.draftTitle = '';
+  state.draftContent = '';
   state.draftTags = [];
-  el.formModal.classList.add('hidden');
+  state.originalDraft = { title: '', content: '', tags: [] };
+  state.tagInput = '';
 }
 
-/* 删除确认 */
-function openConfirm(prompt) {
-  state.pendingDeleteId = prompt.id;
-  el.confirmText.textContent = `确定要删除“${prompt.title}”吗？删除后无法恢复。`;
+function handleCancelEdit() {
+  if (state.isSaving) return;
+  exitEdit();
+  render();
+}
+
+function setEditBusy(busy) {
+  const cancelBtn = document.querySelector('#detail [data-action="edit-cancel"]');
+  const saveBtn = document.getElementById('btn-edit-save');
+  const titleInput = document.getElementById('detail-title-input');
+  const contentInput = document.getElementById('detail-content-input');
+  const tagInput = document.getElementById('field-tag');
+  if (cancelBtn) cancelBtn.disabled = busy;
+  if (titleInput) titleInput.disabled = busy;
+  if (contentInput) contentInput.disabled = busy;
+  if (tagInput) tagInput.disabled = busy;
+  for (const removeBtn of document.querySelectorAll('#detail [data-remove-tag]')) {
+    removeBtn.disabled = busy;
+  }
+  if (saveBtn) {
+    if (busy) saveBtn.disabled = true;
+    else saveBtn.disabled = !state.draftTitle.trim() || !state.draftContent.trim();
+  }
+}
+
+async function handleSaveEdit() {
+  if (!state.isEditing || state.isSaving) return;
+  commitTagInput();
+  const title = state.draftTitle.trim();
+  const content = state.draftContent.trim();
+  if (!title || !content) {
+    updateEditValidity();
+    return;
+  }
+  const payload = { title, content, tags: [...state.draftTags] };
+  const isEdit = state.editingId !== null;
+  const session = state.editSession;
+  state.isSaving = true;
+  setEditBusy(true);
+  try {
+    const saved = isEdit
+      ? await api.update({ id: state.editingId, ...payload })
+      : await api.create(payload);
+    if (state.editSession !== session || !state.isEditing) return;
+    replacePrompt(saved);
+    state.selectedId = saved.id;
+    exitEdit();
+    render();
+    showToast(isEdit ? '已保存修改' : '提示词已创建');
+  } catch (err) {
+    if (state.editSession !== session || !state.isEditing) return;
+    updateEditValidity();
+    showEditError(err.message || '保存失败');
+  } finally {
+    if (state.editSession === session) {
+      state.isSaving = false;
+      setEditBusy(false);
+    }
+  }
+}
+
+/* 确认弹窗 */
+function openConfirm({ title, text, confirmLabel = '确定', onConfirm }) {
+  state.confirmAction = onConfirm;
+  el.confirmTitle.textContent = title;
+  el.confirmText.textContent = text;
+  el.btnConfirmOk.textContent = confirmLabel;
   el.confirmModal.classList.remove('hidden');
   el.btnConfirmCancel.focus();
 }
 
 function closeConfirm() {
-  state.pendingDeleteId = null;
+  state.confirmAction = null;
   el.confirmModal.classList.add('hidden');
 }
 
-async function confirmDelete() {
-  const id = state.pendingDeleteId;
-  if (!id) return;
+async function handleConfirmOk() {
+  const action = state.confirmAction;
+  if (!action) return;
+  el.btnConfirmOk.disabled = true;
+  try {
+    await action();
+  } catch (err) {
+    showToast(err.message || '操作失败', true);
+  } finally {
+    el.btnConfirmOk.disabled = false;
+    closeConfirm();
+  }
+}
+
+function confirmDiscard(action) {
+  openConfirm({
+    title: '放弃修改',
+    text: '当前修改尚未保存，是否放弃修改？',
+    confirmLabel: '放弃修改',
+    onConfirm: action
+  });
+}
+
+function requestSelectPrompt(id) {
+  if (state.isSaving) return;
+  if (!state.isEditing) {
+    state.selectedId = id;
+    render();
+    return;
+  }
+  if (state.editingId === id) return;
+  const proceed = () => {
+    state.selectedId = id;
+    exitEdit();
+    render();
+  };
+  if (isDraftDirty()) confirmDiscard(proceed);
+  else proceed();
+}
+
+function requestNewPrompt() {
+  if (state.isSaving) return;
+  if (!state.isEditing) {
+    startEdit(null);
+    return;
+  }
+  const proceed = () => startEdit(null);
+  if (isDraftDirty()) confirmDiscard(proceed);
+  else proceed();
+}
+
+function requestCancelEdit() {
+  if (!state.isEditing || state.isSaving) return;
+  const proceed = () => {
+    exitEdit();
+    render();
+  };
+  if (isDraftDirty()) confirmDiscard(proceed);
+  else proceed();
+}
+
+function requestDelete(prompt) {
+  openConfirm({
+    title: '删除提示词',
+    text: `确定要删除“${prompt.title}”吗？删除后无法恢复。`,
+    confirmLabel: '删除',
+    onConfirm: () => confirmDelete(prompt.id)
+  });
+}
+
+async function confirmDelete(id) {
   const visibleBefore = getVisiblePrompts();
   const index = visibleBefore.findIndex((prompt) => prompt.id === id);
-  el.btnConfirmOk.disabled = true;
   try {
     await api.remove(id);
     state.prompts = state.prompts.filter((prompt) => prompt.id !== id);
-    closeConfirm();
     if (state.selectedId === id) {
       const visibleAfter = getVisiblePrompts();
       const nextIndex = Math.min(Math.max(index, 0), visibleAfter.length - 1);
@@ -313,10 +561,7 @@ async function confirmDelete() {
     render();
     showToast('已删除提示词');
   } catch (err) {
-    closeConfirm();
     showToast(err.message || '删除失败', true);
-  } finally {
-    el.btnConfirmOk.disabled = false;
   }
 }
 
@@ -324,8 +569,7 @@ async function confirmDelete() {
 el.list.addEventListener('click', (event) => {
   const item = event.target.closest('.prompt-item');
   if (!item) return;
-  state.selectedId = item.dataset.id;
-  render();
+  requestSelectPrompt(item.dataset.id);
 });
 
 el.tagFilter.addEventListener('click', (event) => {
@@ -343,13 +587,89 @@ el.tagFilter.addEventListener('click', (event) => {
 });
 
 el.detail.addEventListener('click', (event) => {
+  if (state.isSaving) return;
+  const suggestion = event.target.closest('[data-suggestion-tag]');
+  if (suggestion) {
+    event.preventDefault();
+    addTagFromSuggestion(suggestion.dataset.suggestionTag);
+    return;
+  }
+  const removeTag = event.target.closest('[data-remove-tag]');
+  if (removeTag) {
+    const index = Number(removeTag.dataset.removeTag);
+    if (Number.isInteger(index) && index >= 0 && index < state.draftTags.length) {
+      state.draftTags.splice(index, 1);
+      renderDraftTags();
+      renderTagSuggestions();
+    }
+    return;
+  }
   const button = event.target.closest('[data-action]');
   if (!button) return;
+  if (state.isEditing) {
+    if (button.dataset.action === 'edit-cancel') handleCancelEdit();
+    else if (button.dataset.action === 'edit-save') handleSaveEdit();
+    return;
+  }
   const prompt = state.prompts.find((p) => p.id === state.selectedId);
   if (!prompt) return;
-  if (button.dataset.action === 'edit') openForm(prompt);
-  else if (button.dataset.action === 'delete') openConfirm(prompt);
+  if (button.dataset.action === 'edit') startEdit(prompt);
+  else if (button.dataset.action === 'delete') requestDelete(prompt);
   else if (button.dataset.action === 'copy') handleCopy(prompt.id);
+});
+
+el.detail.addEventListener('mousedown', (event) => {
+  if (event.target.closest('[data-suggestion-tag]') || event.target.closest('[data-remove-tag]')) {
+    event.preventDefault();
+  }
+});
+
+el.detail.addEventListener('input', (event) => {
+  const target = event.target;
+  if (target.id === 'detail-title-input') {
+    state.draftTitle = target.value;
+    updateEditValidity();
+  } else if (target.id === 'detail-content-input') {
+    state.draftContent = target.value;
+    updateEditValidity();
+  } else if (target.id === 'field-tag') {
+    state.tagInput = target.value;
+    renderTagSuggestions();
+  }
+});
+
+el.detail.addEventListener('keydown', (event) => {
+  if (event.target.id !== 'field-tag') return;
+  if (event.isComposing) return;
+  if (event.key === 'Escape') {
+    const box = document.getElementById('tag-suggestions');
+    if (box && !box.classList.contains('hidden')) {
+      event.preventDefault();
+      event.stopPropagation();
+      hideTagSuggestions();
+    }
+    return;
+  }
+  if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
+    event.preventDefault();
+    commitTagInput();
+  } else if (event.key === 'Backspace' && event.target.value === '' && state.draftTags.length > 0) {
+    state.draftTags.pop();
+    renderDraftTags();
+    renderTagSuggestions();
+  }
+});
+
+el.detail.addEventListener('focusin', (event) => {
+  if (event.target.id !== 'field-tag') return;
+  state.tagInput = event.target.value;
+  renderTagSuggestions();
+});
+
+el.detail.addEventListener('focusout', (event) => {
+  if (event.target.id !== 'field-tag') return;
+  commitTagInput();
+  hideTagSuggestions();
 });
 
 el.search.addEventListener('input', () => {
@@ -362,71 +682,10 @@ el.sort.addEventListener('change', () => {
   render();
 });
 
-el.btnNew.addEventListener('click', () => openForm(null));
-
-el.fieldTitle.addEventListener('input', updateFormValidity);
-el.fieldContent.addEventListener('input', updateFormValidity);
-
-el.fieldTag.addEventListener('keydown', (event) => {
-  if (event.isComposing) return;
-  if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
-    event.preventDefault();
-    addTagsFromInput();
-  } else if (event.key === 'Backspace' && el.fieldTag.value === '' && state.draftTags.length > 0) {
-    state.draftTags.pop();
-    renderDraftTags();
-  }
-});
-
-el.fieldTag.addEventListener('blur', addTagsFromInput);
-
-el.tagChips.addEventListener('mousedown', (event) => {
-  if (event.target.closest('[data-remove-tag]')) event.preventDefault();
-});
-
-el.tagChips.addEventListener('click', (event) => {
-  const button = event.target.closest('[data-remove-tag]');
-  if (!button) return;
-  state.draftTags.splice(Number(button.dataset.removeTag), 1);
-  renderDraftTags();
-});
-
-el.form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  addTagsFromInput();
-  const title = el.fieldTitle.value.trim();
-  const content = el.fieldContent.value.trim();
-  if (!title || !content) {
-    updateFormValidity();
-    return;
-  }
-  const payload = { title, content, tags: [...state.draftTags] };
-  const isEdit = state.editingId !== null;
-  el.btnSave.disabled = true;
-  try {
-    const saved = isEdit
-      ? await api.update({ id: state.editingId, ...payload })
-      : await api.create(payload);
-    replacePrompt(saved);
-    state.selectedId = saved.id;
-    closeForm();
-    render();
-    showToast(isEdit ? '已保存修改' : '提示词已创建');
-  } catch (err) {
-    el.formError.textContent = err.message || '保存失败';
-    el.formError.classList.remove('hidden');
-    el.btnSave.disabled = !el.fieldTitle.value.trim() || !el.fieldContent.value.trim();
-  }
-});
-
-el.btnCancel.addEventListener('click', closeForm);
-
-el.formModal.addEventListener('click', (event) => {
-  if (event.target === el.formModal) closeForm();
-});
+el.btnNew.addEventListener('click', requestNewPrompt);
 
 el.btnConfirmCancel.addEventListener('click', closeConfirm);
-el.btnConfirmOk.addEventListener('click', confirmDelete);
+el.btnConfirmOk.addEventListener('click', handleConfirmOk);
 
 el.confirmModal.addEventListener('click', (event) => {
   if (event.target === el.confirmModal) closeConfirm();
@@ -434,8 +693,8 @@ el.confirmModal.addEventListener('click', (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    if (!el.formModal.classList.contains('hidden')) closeForm();
-    else if (!el.confirmModal.classList.contains('hidden')) closeConfirm();
+    if (!el.confirmModal.classList.contains('hidden')) closeConfirm();
+    else if (state.isEditing) requestCancelEdit();
     return;
   }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {

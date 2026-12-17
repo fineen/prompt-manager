@@ -244,40 +244,11 @@ body {
 }
 
 .prompt-item-title {
-  margin-bottom: 5px;
   overflow: hidden;
   font-size: 14px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.prompt-item-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 6px;
-}
-
-.prompt-item-tags:empty {
-  display: none;
-}
-
-.prompt-item-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.prompt-item-meta .usage {
-  color: var(--accent);
-}
-
-.prompt-item-meta .usage.zero {
-  color: var(--text-secondary);
 }
 
 .empty-hint {
@@ -376,6 +347,34 @@ body {
   word-break: break-word;
 }
 
+.detail-title-input {
+  flex: 1;
+  width: 100%;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.detail-title-input::placeholder {
+  color: #9a9aa2;
+  font-weight: 600;
+}
+
+.detail-title-input:focus {
+  background: #fff;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.15);
+}
+
 .detail-actions {
   display: flex;
   flex-shrink: 0;
@@ -419,6 +418,33 @@ body {
   overflow: auto;
 }
 
+.detail-body.editing {
+  display: flex;
+  overflow: hidden;
+}
+
+.detail-content-input {
+  flex: 1;
+  width: 100%;
+  min-height: 240px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  color: #26262a;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.75;
+  resize: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.detail-content-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.15);
+}
+
 .detail-content {
   margin: 0;
   color: #26262a;
@@ -439,6 +465,10 @@ body {
   padding: 14px 24px;
   border-top: 1px solid var(--border);
   background: #fcfcfd;
+}
+
+.detail-footer.editing .form-error {
+  margin: 0;
 }
 
 .detail-updated {
@@ -551,48 +581,6 @@ body {
   font-weight: 700;
 }
 
-.modal-card label {
-  display: block;
-  margin: 14px 0 6px;
-  color: #3a3a3f;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.modal-card label:first-of-type {
-  margin-top: 0;
-}
-
-.required {
-  color: var(--danger);
-}
-
-.input,
-.textarea {
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  outline: none;
-  background: #fff;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 13.5px;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.input:focus,
-.textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.15);
-}
-
-.textarea {
-  min-height: 180px;
-  line-height: 1.65;
-  resize: vertical;
-}
-
 .tag-editor {
   display: flex;
   flex-wrap: wrap;
@@ -618,7 +606,8 @@ body {
 
 .tag-input {
   flex: 1;
-  min-width: 140px;
+  width: 100%;
+  min-width: 0;
   padding: 3px 2px;
   border: none;
   outline: none;
@@ -626,6 +615,59 @@ body {
   color: var(--text);
   font-family: inherit;
   font-size: 13px;
+}
+
+.tag-input-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 160px;
+}
+
+.detail-meta .tag-editor {
+  flex: 1;
+  width: 100%;
+}
+
+.tag-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 100%;
+  max-height: 180px;
+  padding: 4px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.tag-suggestion {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  padding: 6px 10px;
+  overflow: hidden;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tag-suggestion:hover,
+.tag-suggestion:focus {
+  background: var(--accent-soft);
+  color: var(--accent);
+  outline: none;
 }
 
 .form-error {

@@ -1,5 +1,7 @@
 # 提示词管理器（PromptManager）设计文档
 
+> 注：新建 / 编辑弹窗已在 `2026-12-17-inline-editing-design.md` 中改为右侧详情区原地编辑，本文档对应章节仅保留为历史设计记录。
+
 日期：2026-12-17
 目标平台：macOS（arm64 / x64）
 技术栈：Electron + 原生 HTML/CSS/JS（零构建）
