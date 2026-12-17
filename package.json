@@ -1,0 +1,42 @@
+{
+  "name": "prompt-manager",
+  "version": "1.0.0",
+  "description": "提示词管理器桌面应用",
+  "main": "main.js",
+  "author": "PromptManager",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "smoke": "electron --no-sandbox tests/smoke.electron.js",
+    "dist:arm64": "electron-builder --mac --arm64",
+    "dist:x64": "electron-builder --mac --x64",
+    "dist": "npm run dist:arm64 && npm run dist:x64"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.promptmanager.app",
+    "productName": "PromptManager",
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    }
+  }
+}
