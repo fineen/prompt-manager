@@ -4,6 +4,12 @@
 
 数据完全保存在本机，不依赖网络或云服务，界面使用原生 HTML/CSS/JS，无构建步骤。
 
+<p align="center">
+  <img src="docs/images/screenshot.png" alt="提示词管理器主界面截图（含示例提示词）" width="880" />
+</p>
+
+<p align="center">主界面：左侧列表与标签筛选，右侧详情与一键复制（截图为示例数据）</p>
+
 ## 功能
 
 - **提示词管理**：创建、编辑、删除提示词，标题与正文必填；新建与编辑都在右侧详情区原地完成，保存后恢复不可编辑的浏览态；编辑中存在未保存修改时切换提示词或新建会先弹出确认；删除前弹出确认。
@@ -63,6 +69,8 @@ npm start
 │   ├── store.test.js               # 存储模块单元测试
 │   └── smoke.electron.js           # 完整交互冒烟测试
 ├── docs/
+│   ├── images/
+│   │   └── screenshot.png          # README 界面截图（示例数据）
 │   └── plans/                      # 设计文档与实施计划
 ├── AGENTS.md                       # AI 编码代理规范与 Superpowers 开发流程
 ├── package.json
